@@ -10,6 +10,7 @@ internal static class UiAutomaticAdmission
 {
     public static async Task RunAsync(List<string> checks)
     {
+        await VerifyResumeLastAsync(checks);
         foreach (var change in new[] { "pair", "stop", "absent", "disabled", "duplicate" })
             await VerifyAsync(change, checks);
         await VerifyStopAndApplyAsync(stopDuringSave: false, checks);
@@ -17,6 +18,32 @@ internal static class UiAutomaticAdmission
         await VerifyQuitAsync(switching: false, checks);
         await VerifyQuitAsync(switching: false, checks, queued: true);
         await VerifyQuitAsync(switching: true, checks);
+    }
+
+    private static async Task VerifyResumeLastAsync(List<string> checks)
+    {
+        var store = new MemoryStore();
+        var settings = store.Load();
+        settings.LastReceiverId = "last";
+        settings.AutoConnectOnDiscover = false;
+        store.Save(settings);
+        var discovery = new MockDiscovery { Items = [new Receiver("other", "Other", "192.0.2.1")] };
+        var engine = new MockFactory();
+        await using var app = new AppViewModel(store, discovery, new MockAutostart(), new MockAudio(), engine, Application.Current.Dispatcher);
+        app.Start(resumeLast: true);
+        await app.Startup;
+        discovery.Publish();
+        await Application.Current.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+        await app.TryAutoConnectAsync();
+        if (engine.CreatedCount != 0) throw new InvalidOperationException("Resume selected an unrelated receiver.");
+        var started = Signal();
+        app.Session.Changed += state => { if (state.State == PlaybackState.Streaming) started.TrySetResult(); };
+        discovery.Items = [new Receiver("last", "Last", "192.0.2.2")];
+        discovery.Publish();
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(6));
+        if (app.Snapshot.Receiver?.Id != "last" || store.Saved.AutoConnectOnDiscover || store.Saved.ReadOptions("last").AutoConnect == true)
+            throw new InvalidOperationException("Resume changed the receiver or preferences.");
+        checks.Add("One-shot startup resumes only the last receiver without saving auto-connect");
     }
 
     private static async Task VerifyQuitAsync(bool switching, List<string> checks, bool queued = false)

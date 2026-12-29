@@ -95,7 +95,7 @@ public partial class App : Application
             _instance.Listen(() => Dispatcher.BeginInvoke(() => { if (_settings is not null) _settings.Activate(); else _panel.ShowPanel(); }));
             _viewModel.SettingsChanged += OnSettingsChanged;
             _viewModel.MuteRecoveryRequested += ShowMuteRecovery;
-            _viewModel.Start();
+            _viewModel.Start(resumeLast: args.Args.Contains("--resume-last"));
             if (!args.Args.Contains("--startup")) _panel.ShowPanel();
             _ = _viewModel.CheckUpdatesAtStartupAsync();
             AppPaths.Log("WPF host started, JSONL v1. Startup stage=shell ready");
