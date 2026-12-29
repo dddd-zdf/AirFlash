@@ -17,6 +17,14 @@ with support for HomePod OS 27.
 AirFlash is an AirPlay 2 alternative to TuneBlade (AirPlay 1), designed to bring
 Windows audio streaming to HomePods running newer versions of HomePod software.
 
+## This fork
+
+The [UDP repair changes and repeatable loopback comparison](docs/udp-repairs.md)
+cover short network stalls and lost retransmissions. They run automatically on
+real-time UDP sessions. To use them, build this checkout with
+`pwsh -File scripts/build-dev.ps1` and run `dist/dev/AirFlash.exe`.
+The release links below point to upstream.
+
 ## Installation
 
 Download the latest release from [GitHub Releases](https://github.com/Ding-Kyoma/AirFlash/releases/latest), run
