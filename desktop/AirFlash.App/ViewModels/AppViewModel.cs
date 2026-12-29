@@ -270,7 +270,7 @@ public sealed class AppViewModel : ObservableObject, IAsyncDisposable
         _autoTimer.Stop();
         _startupDiscoveryTimer = new(TimeSpan.FromSeconds(10), DispatcherPriority.Background, (_, _) =>
         {
-            _startupDiscoveryTimer!.Stop(); _resumeReceiverId = null; _startupDiscovery = false; UpdateDiscoveryDemand();
+            _startupDiscoveryTimer!.Stop(); _startupDiscovery = false; UpdateDiscoveryDemand();
         }, dispatcher);
         _startupDiscoveryTimer.Stop();
         _discoverySearchTimer = new(TimeSpan.FromSeconds(10), DispatcherPriority.Background, (_, _) =>
@@ -284,11 +284,8 @@ public sealed class AppViewModel : ObservableObject, IAsyncDisposable
         MergeManualReceivers();
         RefreshLatencyChoices();
     }
-    private string? _resumeReceiverId;
-    public void Start(bool resumeLast = false)
+    public void Start()
     {
-        // A single startup intent. Never write it into discovery preferences.
-        _resumeReceiverId = resumeLast ? _settings.LastReceiverId : null;
         _startup = StartAsync();
     }
     public Task Startup => _startup;
@@ -323,7 +320,7 @@ public sealed class AppViewModel : ObservableObject, IAsyncDisposable
         finally { _settingsGate.Release(); }
         if (_closing) return;
         _started = true;
-        _startupDiscovery = _resumeReceiverId is not null || _settings.AutoConnectOnDiscover || _settings.Receivers.Values.Any(o => o.AutoConnect == true && !o.Hidden);
+        _startupDiscovery = _settings.AutoConnectOnDiscover || _settings.Receivers.Values.Any(o => o.AutoConnect == true && !o.Hidden);
         if (_startupDiscovery) _startupDiscoveryTimer.Start();
         UpdateDiscoveryDemand();
         RefreshReceivers(); ScheduleAutoConnect();
@@ -743,17 +740,10 @@ public sealed class AppViewModel : ObservableObject, IAsyncDisposable
         if (warning is not null && Notice == warning && _store is SettingsStore store && store.LoadWarning != warning)
             Notice = store.LoadWarning ?? "";
     }
-    private bool MayAutoConnect(string id)
-    {
-        var options = _settings.ReadOptions(id);
-        return !options.Hidden && (_resumeReceiverId is { } resume
-            ? id == resume
-            : options.AutoConnect ?? _settings.AutoConnectOnDiscover);
-    }
     internal async Task TryAutoConnectAsync()
     {
         if (_closing || _resetting || IsStopping || Session.NeedsCleanup || Session.RequiresManualReconnect || !EngineReady || _autoSuppressed || Session.Snapshot.IsActive) return;
-        var eligible = AllReceivers.Where(r => r.Online && r.Complete && !_autoAttempted.Contains(r.Id) && MayAutoConnect(r.Id));
+        var eligible = AllReceivers.Where(r => r.Online && r.Complete && !_autoAttempted.Contains(r.Id) && !_settings.ReadOptions(r.Id).Hidden && (_settings.ReadOptions(r.Id).AutoConnect ?? _settings.AutoConnectOnDiscover));
         var receiver = eligible.OrderByDescending(r => r.Id == _settings.LastReceiverId).FirstOrDefault();
         if (receiver is not null) await ToggleAsync(receiver, SessionStartIntent.Automatic);
     }
@@ -769,10 +759,10 @@ public sealed class AppViewModel : ObservableObject, IAsyncDisposable
             var id = ReceiverIdentity.Resolve(ReceiverMigrations.GetValueOrDefault(selected.Id, selected.Id), _settings.ReceiverAliases);
             var candidate = AllReceivers.FirstOrDefault(receiver => receiver.Id == id);
             if (candidate is not { Complete: true, Online: true } || _autoAttempted.Contains(candidate.Id)) return;
-            if (!MayAutoConnect(candidate.Id)) return;
+            var options = _settings.ReadOptions(candidate.Id);
+            if (options.Hidden || !(options.AutoConnect ?? _settings.AutoConnectOnDiscover)) return;
             var endpoint = _settings.CaptureMode == "loopback" ? await _audio.GetDefaultEndpointIdAsync() : _defaultEndpoint;
             if (!await Session.TryStartAutomaticAsync(request, candidate, _settings.Clone(), StillEligible)) return;
-            _resumeReceiverId = null;
             _defaultEndpoint = endpoint;
             _autoAttempted.Add(candidate.Id);
             _settings.LastReceiverId = candidate.Id;

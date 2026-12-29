@@ -63,8 +63,3 @@ multiple sequences. Backups and their errors are reported separately.
 `min_slack_us` is the smallest remaining time at a successful primary repair
 write, before network transit and receiver processing. It cannot confirm
 arrival or playback.
-
-To resume the last receiver once when launching a stopped app, use
-`AirFlash.exe --startup --resume-last`. This uses the normal discovery,
-ownership and availability checks during startup and leaves saved auto-connect
-preferences alone. An already running instance opens its panel instead.
